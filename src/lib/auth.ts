@@ -1,6 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
-import { useAuthRequest, makeRedirectUri } from 'expo-auth-session';
-import { ResponseType } from 'expo-auth-session';
+import { useAuthRequest, makeRedirectUri , ResponseType } from 'expo-auth-session';
+
 import { Platform } from 'react-native';
 
 WebBrowser.maybeCompleteAuthSession();

@@ -10,6 +10,7 @@ export type HealthEntry = {
   focus: number;
   social: number;
   note: string;
+  hidden?: boolean;
 };
 
 export type InsightSection = {
@@ -48,7 +49,7 @@ type LlamaServerResponse = {
   content?: string;
   text?: string;
   message?: { content?: string };
-  choices?: Array<{ text?: string; message?: { content?: string } }>;
+  choices?: { text?: string; message?: { content?: string } }[];
 };
 
 export function buildLocalModelCatalog(): LocalModelInfo[] {

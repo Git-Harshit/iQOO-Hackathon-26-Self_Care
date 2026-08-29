@@ -29,7 +29,7 @@ function normalizeEntry(value: Partial<HealthEntry> | null | undefined): HealthE
   };
 }
 
-function normalizeHistoryEntries(value: Array<Partial<HealthEntry>> | null | undefined): HealthEntry[] {
+function normalizeHistoryEntries(value: Partial<HealthEntry>[] | null | undefined): HealthEntry[] {
   const records = Array.isArray(value) ? value : [];
   return records.map((entry) => normalizeEntry(entry)).filter((entry) => !!entry.date);
 }

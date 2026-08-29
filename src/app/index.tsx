@@ -42,7 +42,7 @@ function normalizeEntry(value: Partial<HealthEntry> | null | undefined): HealthE
   };
 }
 
-function normalizeHistoryEntries(value: Array<Partial<HealthEntry>> | null | undefined): HealthEntry[] {
+function normalizeHistoryEntries(value: Partial<HealthEntry>[] | null | undefined): HealthEntry[] {
   const records = Array.isArray(value) ? value : [];
   return records.map((item) => normalizeEntry(item)).filter((item) => !!item.date);
 }
@@ -99,7 +99,7 @@ export default function HomeScreen() {
       <SafeAreaView edges={['top']}>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerTitleWrap}>
               <ThemedText style={styles.eyebrow}>SATURDAY, AUGUST 29</ThemedText>
               <ThemedText type="title" style={styles.heading}>A softer day starts here.</ThemedText>
             </View>
@@ -163,9 +163,10 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F7F2EC' },
   content: { padding: 20, paddingBottom: 110, gap: 20, maxWidth: 760, width: '100%', alignSelf: 'center' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7F2EC' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 8 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, paddingTop: 8 },
+  headerTitleWrap: { flex: 1, minWidth: 0 },
   eyebrow: { color: '#E96D4C', fontSize: 12, letterSpacing: 1.5, fontWeight: '700', marginBottom: 8 },
-  heading: { color: '#292624', fontSize: 34, lineHeight: 39, maxWidth: 330 },
+  heading: { color: '#292624', fontSize: 34, lineHeight: 39, maxWidth: '100%' },
   heroStrip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2D6460', padding: 18, borderRadius: 18, gap: 14 },
   heroIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#3F7B74', alignItems: 'center', justifyContent: 'center' },
   heroCopy: { flex: 1 },
@@ -215,6 +216,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.9 },
   primaryText: { color: '#FFF9F3', fontSize: 15, fontWeight: '700' },
   disclaimer: { fontSize: 11, color: '#7E7671', textAlign: 'center', marginTop: 8 },
-  accountButton: { minHeight: 42, paddingHorizontal: 11, borderRadius: 21, backgroundColor: '#E7F0E9', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  accountButton: { minHeight: 42, paddingHorizontal: 11, borderRadius: 21, backgroundColor: '#E7F0E9', flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   accountText: { color: '#2D6460', fontSize: 12, fontWeight: '700' },
 });
