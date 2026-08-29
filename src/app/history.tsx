@@ -1,5 +1,6 @@
+import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,30 +11,73 @@ import { getStored, setStored } from '@/lib/storage';
 
 const moodLabels = ['Low', 'Tender', 'Okay', 'Good', 'Bright'];
 
+function normalizeEntry(value: Partial<HealthEntry> | null | undefined): HealthEntry {
+  const safe = value ?? {};
+  return {
+    date: safe.date ?? '',
+    sleep: Number(safe.sleep ?? 0) || 0,
+    water: Number(safe.water ?? 0) || 0,
+    movement: Number(safe.movement ?? 0) || 0,
+    screenTime: Number(safe.screenTime ?? 0) || 0,
+    recovery: Number(safe.recovery ?? 3) || 3,
+    mood: Number(safe.mood ?? 3) || 3,
+    stress: Number(safe.stress ?? 3) || 3,
+    focus: Number(safe.focus ?? 3) || 3,
+    social: Number(safe.social ?? 3) || 3,
+    note: safe.note ?? '',
+    hidden: Boolean(safe.hidden),
+  };
+}
+
+function normalizeHistoryEntries(value: Array<Partial<HealthEntry>> | null | undefined): HealthEntry[] {
+  const records = Array.isArray(value) ? value : [];
+  return records.map((entry) => normalizeEntry(entry)).filter((entry) => !!entry.date);
+}
+
 export default function HistoryScreen() {
   const [history, setHistory] = useState<HealthEntry[]>([]);
-  const [hiddenDates, setHiddenDates] = useState<string[]>([]);
   const [showHidden, setShowHidden] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    Promise.all([getStored<HealthEntry[]>('history'), getStored<HealthEntry>('today'), getStored<string[]>('hidden-history')]).then(([stored, today, hidden]) => {
-      const records = stored ?? [];
-      setHistory(today && !records.some((item) => item.date === today.date) ? [today, ...records] : records);
-      setHiddenDates(hidden ?? []);
-      setLoading(false);
-    });
+  const loadHistory = useCallback(async () => {
+    const [stored, today, legacyHidden] = await Promise.all([
+      getStored<HealthEntry[]>('history'),
+      getStored<HealthEntry>('today'),
+      getStored<string[]>('hidden-history'),
+    ]);
 
+    const records = normalizeHistoryEntries(stored);
+    const hiddenDates = Array.isArray(legacyHidden) ? legacyHidden.filter(Boolean) : [];
+    const migrated = records.map((entry) => ({
+      ...entry,
+      hidden: entry.hidden ?? hiddenDates.includes(entry.date),
+    }));
+
+    const normalizedToday = today ? normalizeEntry(today) : null;
+    const combined = normalizedToday && !migrated.some((item) => item.date === normalizedToday.date)
+      ? [{ ...normalizedToday, hidden: Boolean(normalizedToday.hidden) }, ...migrated]
+      : migrated;
+
+    setHistory(combined);
+    setLoading(false);
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      setLoading(true);
+      loadHistory();
+    }, [loadHistory]),
+  );
+
   async function toggleHidden(date: string) {
-    const next = hiddenDates.includes(date) ? hiddenDates.filter((item) => item !== date) : [...hiddenDates, date];
-    setHiddenDates(next);
-    await setStored('hidden-history', next);
+    const nextHistory = history.map((entry) => entry.date === date ? { ...entry, hidden: !Boolean(entry.hidden) } : entry);
+    setHistory(nextHistory);
+    await setStored('history', nextHistory);
+    await setStored('hidden-history', nextHistory.filter((entry) => entry.hidden).map((entry) => entry.date));
   }
 
-  const visibleHistory = history.filter((entry) => showHidden || !hiddenDates.includes(entry.date));
-  const hiddenCount = history.filter((entry) => hiddenDates.includes(entry.date)).length;
+  const visibleHistory = history.filter((entry) => showHidden || !entry.hidden);
+  const hiddenCount = history.filter((entry) => entry.hidden).length;
 
   return (
     <ThemedView style={styles.page}>
@@ -42,7 +86,7 @@ export default function HistoryScreen() {
           <ThemedText style={styles.eyebrow}>LOOKING BACK</ThemedText>
           <View style={styles.headingRow}><ThemedText type="title" style={styles.heading}>Your history.</ThemedText><Pressable accessibilityLabel={showHidden ? 'Hide hidden entries' : 'Show hidden entries'} onPress={() => setShowHidden(!showHidden)} style={styles.filterButton}><SymbolView name={showHidden ? 'eye' : 'eye.slash'} tintColor="#2D6460" size={18} /><ThemedText style={styles.filterText}>{showHidden ? 'Hide' : 'Hidden'}{hiddenCount > 0 ? ` ${hiddenCount}` : ''}</ThemedText></Pressable></View>
           <ThemedText themeColor="textSecondary" style={styles.intro}>A quiet record of the details you chose to notice.</ThemedText>
-          {loading ? <ActivityIndicator color="#E96D4C" style={styles.loader} /> : visibleHistory.length === 0 ? <View style={styles.empty}><SymbolView name="calendar" tintColor="#2D6460" size={26} /><ThemedText style={styles.emptyTitle}>{hiddenCount > 0 ? 'Your entries are hidden' : 'No check-ins yet'}</ThemedText><ThemedText themeColor="textSecondary" style={styles.emptyBody}>{hiddenCount > 0 ? 'Use the eye control above to show them again.' : 'Your saved daily inputs will appear here.'}</ThemedText></View> : visibleHistory.map((entry) => <HistoryCard key={entry.date} entry={entry} hidden={hiddenDates.includes(entry.date)} onToggle={() => toggleHidden(entry.date)} />)}
+          {loading ? <ActivityIndicator color="#E96D4C" style={styles.loader} /> : visibleHistory.length === 0 ? <View style={styles.empty}><SymbolView name="calendar" tintColor="#2D6460" size={26} /><ThemedText style={styles.emptyTitle}>{hiddenCount > 0 ? 'Your entries are hidden' : 'No check-ins yet'}</ThemedText><ThemedText themeColor="textSecondary" style={styles.emptyBody}>{hiddenCount > 0 ? 'Use the eye control above to show them again.' : 'Your saved daily inputs will appear here.'}</ThemedText></View> : visibleHistory.map((entry) => <HistoryCard key={entry.date} entry={entry} hidden={Boolean(entry.hidden)} onToggle={() => toggleHidden(entry.date)} />)}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>

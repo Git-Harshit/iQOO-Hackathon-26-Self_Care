@@ -42,6 +42,11 @@ function normalizeEntry(value: Partial<HealthEntry> | null | undefined): HealthE
   };
 }
 
+function normalizeHistoryEntries(value: Array<Partial<HealthEntry>> | null | undefined): HealthEntry[] {
+  const records = Array.isArray(value) ? value : [];
+  return records.map((item) => normalizeEntry(item)).filter((item) => !!item.date);
+}
+
 export default function HomeScreen() {
   const [entry, setEntry] = useState<HealthEntry>(initialEntry);
   const [insights, setInsights] = useState<InsightBundle | null>(null);
@@ -68,8 +73,9 @@ export default function HomeScreen() {
     setEntry(normalized);
     setSaving(true);
     await setStored('today', normalized);
-    const history = (await getStored<HealthEntry[]>('history')) ?? [];
-    await setStored('history', [normalized, ...history.filter((item) => item.date !== normalized.date)].slice(0, 90));
+    const history = normalizeHistoryEntries(await getStored<HealthEntry[]>('history'));
+    const deduped = [normalized, ...history.filter((item) => item.date !== normalized.date)].slice(0, 90);
+    await setStored('history', deduped);
     setSaving(false);
     setMessage('Saved locally');
   }

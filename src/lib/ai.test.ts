@@ -17,7 +17,12 @@ test('requestHealthTips falls back to an offline insight set when no remote endp
     sleep: 5,
     water: 4,
     movement: 12,
+    screenTime: 180,
+    recovery: 3,
     mood: 2,
+    stress: 3,
+    focus: 3,
+    social: 2,
     note: 'I felt drained and needed support.',
   });
 
@@ -46,7 +51,12 @@ test('requestHealthTips can parse a local llama.cpp server response', async () =
       sleep: 5,
       water: 4,
       movement: 12,
+      screenTime: 180,
+      recovery: 3,
       mood: 2,
+      stress: 3,
+      focus: 3,
+      social: 2,
       note: 'I felt drained and needed support.',
     });
 
@@ -90,7 +100,12 @@ test('requestHealthTips defaults to the bundled Android llama.cpp endpoint when 
       sleep: 5,
       water: 4,
       movement: 12,
+      screenTime: 180,
+      recovery: 3,
       mood: 2,
+      stress: 3,
+      focus: 3,
+      social: 2,
       note: 'I felt drained and needed support.',
     });
 
