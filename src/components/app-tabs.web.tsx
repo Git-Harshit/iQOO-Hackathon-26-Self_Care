@@ -22,8 +22,11 @@ export default function AppTabs() {
           <TabTrigger name="home" href="/" asChild>
             <TabButton>Home</TabButton>
           </TabTrigger>
-          <TabTrigger name="history" asChild>
+          <TabTrigger name="history" href="/history" asChild>
             <TabButton>History</TabButton>
+          </TabTrigger>
+          <TabTrigger name="booster" href="/booster" asChild>
+            <TabButton>Booster</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
