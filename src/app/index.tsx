@@ -31,6 +31,8 @@ export default function HomeScreen() {
     setEntry(next);
     setSaving(true);
     await setStored('today', next);
+    const history = (await getStored<HealthEntry[]>('history')) ?? [];
+    await setStored('history', [next, ...history.filter((item) => item.date !== next.date)].slice(0, 90));
     setSaving(false);
     setMessage('Saved locally');
   }
