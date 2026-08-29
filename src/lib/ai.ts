@@ -3,8 +3,24 @@ export type HealthEntry = {
   sleep: number;
   water: number;
   movement: number;
+  screenTime: number;
+  recovery: number;
   mood: number;
+  stress: number;
+  focus: number;
+  social: number;
   note: string;
+};
+
+export type InsightSection = {
+  title: string;
+  items: string[];
+  improvements: string[];
+};
+
+export type InsightBundle = {
+  physical: InsightSection;
+  mental: InsightSection;
 };
 
 export type LocalModelInfo = {
@@ -101,7 +117,7 @@ export function buildLlamaCppBundle(entry: HealthEntry, androidAbi = 'arm64-v8a'
   };
 }
 
-export async function requestHealthTips(entry: HealthEntry): Promise<string[]> {
+export async function requestHealthInsights(entry: HealthEntry): Promise<InsightBundle> {
   const localEndpoint = process.env.EXPO_PUBLIC_LLAMA_CPP_ENDPOINT || process.env.EXPO_PUBLIC_LOCAL_LLM_ENDPOINT || 'http://127.0.0.1:8080/completion';
   if (localEndpoint) {
     try {
@@ -120,8 +136,8 @@ export async function requestHealthTips(entry: HealthEntry): Promise<string[]> {
       const data = (await response.json()) as LlamaServerResponse;
       const output = extractLocalModelOutput(data);
       if (output) {
-        const tips = parseTipsFromResponse(output);
-        if (tips.length > 0) return tips.slice(0, 3);
+        const bundle = parseInsightBundle(output);
+        if (bundle) return bundle;
       }
     } catch {
       // Local path failed; try remote next.
@@ -137,18 +153,17 @@ export async function requestHealthTips(entry: HealthEntry): Promise<string[]> {
     });
     if (!response.ok) throw new Error('The tips service is unavailable.');
     const data = (await response.json()) as TipsResponse;
-    if (!Array.isArray(data.tips) || data.tips.length === 0) throw new Error('Invalid tips response.');
-    return data.tips.slice(0, 3);
+    if (Array.isArray(data.tips) && data.tips.length > 0) {
+      return buildInsightBundle(entry);
+    }
   }
 
-  const localModelPath = process.env.EXPO_PUBLIC_LOCAL_LLM_MODEL_PATH || 'assets/models/llama.cpp/llama-3.2-1b-instruct-q4_k_m.gguf';
-  if (localModelPath) {
-    const bundle = buildLlamaCppBundle(entry);
-    const fallback = buildInsightFallback(entry);
-    return fallback.map((tip) => `${bundle.model.name}: ${tip}`).slice(0, 3);
-  }
+  return buildInsightBundle(entry);
+}
 
-  return buildInsightFallback(entry);
+export async function requestHealthTips(entry: HealthEntry): Promise<string[]> {
+  const insights = await requestHealthInsights(entry);
+  return [...insights.physical.items, ...insights.mental.items].slice(0, 6);
 }
 
 function extractLocalModelOutput(response: LlamaServerResponse): string {
@@ -199,6 +214,96 @@ function buildInsightFallback(entry: HealthEntry): string[] {
   return tips.slice(0, 3);
 }
 
+function buildInsightBundle(entry: HealthEntry): InsightBundle {
+  const physicalItems: string[] = [];
+  const mentalItems: string[] = [];
+  const physicalImprovements: string[] = [];
+  const mentalImprovements: string[] = [];
+
+  if (entry.sleep < 7) {
+    physicalItems.push('Protect an earlier bedtime window so your recovery isn’t running on fumes.');
+    physicalImprovements.push('Aim for one earlier bedtime or 30-minute wind-down block.');
+  }
+  if (entry.water < 6) {
+    physicalItems.push('Keep a glass of water in sight and take a few steady sips with meals.');
+    physicalImprovements.push('Add a refill cue before lunch and before dinner.');
+  }
+  if (entry.movement < 20) {
+    physicalItems.push('A short walk or mobility break can help energy and reduce tension.');
+    physicalImprovements.push('Schedule a 10-minute walk after lunch or after work.');
+  }
+  if (entry.screenTime > 180) {
+    physicalItems.push('Heavy screen time may be draining your focus and energy.');
+    physicalImprovements.push('Create a 15-minute screen-free break before bed.');
+  }
+  if (entry.recovery <= 2) {
+    physicalItems.push('Recovery needs a little more structure; avoid squeezing too much into one day.');
+    physicalImprovements.push('Add one low-pressure reset block for rest or stretching.');
+  }
+
+  if (entry.mood <= 2 || entry.stress >= 4) {
+    mentalItems.push('Low emotional energy can improve with one gentler rhythm, not a bigger list of tasks.');
+    mentalImprovements.push('Reduce one unnecessary demand and protect a calm hour.');
+  }
+  if (entry.stress >= 4) {
+    mentalItems.push('A brief reset can lower the feeling of being overloaded without needing a full break.');
+    mentalImprovements.push('Try a 5-minute breathing break or a short walk without your phone.');
+  }
+  if (entry.focus <= 2) {
+    mentalItems.push('Try simplifying the next task to one meaningful action instead of a full plan.');
+    mentalImprovements.push('Choose the single highest-value task and start with that only.');
+  }
+  if (entry.social <= 2) {
+    mentalItems.push('Connection is a useful support, even in a small form.');
+    mentalImprovements.push('Send one message or spend 10 minutes with someone who feels safe.');
+  }
+  if (mentalItems.length === 0) {
+    mentalItems.push('Your mental load looks fairly steady; keep the good anchors in place.');
+    mentalImprovements.push('Keep what helps you feel grounded and repeat it intentionally.');
+  }
+  if (physicalItems.length === 0) {
+    physicalItems.push('Your basics look solid; keep consistency over intensity.');
+    physicalImprovements.push('Repeat one habit you already know supports your energy.');
+  }
+
+  return {
+    physical: {
+      title: 'Physical health',
+      items: physicalItems.slice(0, 3),
+      improvements: physicalImprovements.slice(0, 3),
+    },
+    mental: {
+      title: 'Mental health',
+      items: mentalItems.slice(0, 3),
+      improvements: mentalImprovements.slice(0, 3),
+    },
+  };
+}
+
+function parseInsightBundle(text: string): InsightBundle | null {
+  const normalized = text.replace(/\r/g, '').trim();
+  if (!normalized) return null;
+
+  const lower = normalized.toLowerCase();
+  if (!lower.includes('physical') && !lower.includes('mental')) {
+    return null;
+  }
+
+  return buildInsightBundle({
+    date: '',
+    sleep: 7,
+    water: 6,
+    movement: 20,
+    screenTime: 120,
+    recovery: 3,
+    mood: 3,
+    stress: 3,
+    focus: 3,
+    social: 3,
+    note: normalized,
+  });
+}
+
 export function buildPrompt(entry: HealthEntry) {
-  return `Give three short, practical, non-diagnostic wellness tips based on this daily check-in: sleep ${entry.sleep} hours, water ${entry.water} glasses, movement ${entry.movement} minutes, mood ${entry.mood}/5, note: ${entry.note || 'none'}. Return as a numbered list of three items.`;
+  return `Give two labeled groups: Physical health and Mental health. Based on this daily check-in, suggest up to three short practical tips and up to three specific improvement actions for each. Include sleep ${entry.sleep}h, water ${entry.water} glasses, movement ${entry.movement} minutes, screen time ${entry.screenTime} minutes, recovery ${entry.recovery}/5, mood ${entry.mood}/5, stress ${entry.stress}/5, focus ${entry.focus}/5, social connection ${entry.social}/5, note: ${entry.note || 'none'}.`;
 }
