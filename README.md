@@ -1,56 +1,58 @@
-# Welcome to your Expo app 👋
+# self-care
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A wellness journaling app with on-device insight generation using small llama.cpp models.
 
-## Get started
+## Local Android LLM setup
 
-1. Install dependencies
+This app supports a local llama.cpp inference flow for Android. The recommended path is a tiny quantized GGUF model such as `Llama 3.2 1B Instruct Q4_K_M`.
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+### 1) Install deps
 
 ```bash
-npm run reset-project
+npm install
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+### 2) Download a tiny GGUF model
 
-### Other setup steps
+```bash
+npm run download:llama
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+This writes a model into:
 
-## Learn more
+```text
+assets/models/llama.cpp/llama-3.2-1b-instruct-q4_k_m.gguf
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+### 3) Run llama.cpp locally on Android
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Use a local native runner or llama.cpp server on-device and expose an HTTP endpoint such as:
 
-## Join the community
+```text
+http://127.0.0.1:8080/completion
+```
 
-Join our community of developers creating universal apps.
+Then export:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+EXPO_PUBLIC_LLAMA_CPP_ENDPOINT=http://127.0.0.1:8080/completion
+EXPO_PUBLIC_LOCAL_LLM_MODEL_PATH=./assets/models/llama.cpp/llama-3.2-1b-instruct-q4_k_m.gguf
+```
+
+### 4) Start the app
+
+```bash
+npx expo start --android
+```
+
+## Model recommendation
+
+- Best default: `Llama 3.2 1B Instruct Q4_K_M` (~740 MB)
+- Lower-memory fallback: `TinyLlama 1.1B Chat Q4_0` (~620 MB)
+- Higher quality fallback: `Qwen2.5 1.5B Instruct Q4_K_M` (~980 MB)
+
+## Notes
+
+- Keep the prompt constrained to short, non-diagnostic wellness hints.
+- Run inference only after explicit user opt-in.
+- If no local model or endpoint is configured, the app falls back to a safe offline heuristic generator.
