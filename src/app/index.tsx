@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { HealthEntry, requestHealthTips } from '@/lib/ai';
+import { useGoogleAuth } from '@/lib/auth';
 import { getStored, setStored } from '@/lib/storage';
 
 const today = new Date().toISOString().slice(0, 10);
@@ -19,6 +20,8 @@ export default function HomeScreen() {
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState('');
+  const auth = useGoogleAuth();
+  const signedIn = auth.response?.type === 'success';
 
   useEffect(() => {
     getStored<HealthEntry>('today').then((stored) => {
@@ -60,7 +63,10 @@ export default function HomeScreen() {
               <ThemedText style={styles.eyebrow}>SATURDAY, AUGUST 29</ThemedText>
               <ThemedText type="title" style={styles.heading}>A softer day starts here.</ThemedText>
             </View>
-            <View style={styles.sun}><ThemedText style={styles.sunText}>o</ThemedText></View>
+            <Pressable accessibilityLabel={signedIn ? 'Signed in with Google' : 'Sign in with Google'} onPress={() => auth.configured ? auth.signIn() : setMessage('Add EXPO_PUBLIC_GOOGLE_CLIENT_ID to enable Google sign-in')} style={styles.accountButton}>
+              <SymbolView name={signedIn ? 'person.crop.circle.fill' : 'person.crop.circle'} tintColor="#2D6460" size={25} />
+              <ThemedText style={styles.accountText}>{signedIn ? 'Signed in' : 'Sign in'}</ThemedText>
+            </Pressable>
           </View>
           <View style={styles.heroStrip}>
             <View style={styles.heroIcon}><SymbolView name="heart.fill" tintColor="#F6E9DF" size={22} /></View>
@@ -98,4 +104,5 @@ function MetricCard({ icon, label, value, hint, onMinus, onPlus }: { icon: 'bed.
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F7F2EC' }, content: { padding: 20, paddingBottom: 110, gap: 20, maxWidth: 760, width: '100%', alignSelf: 'center' }, loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7F2EC' }, header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 8 }, eyebrow: { color: '#E96D4C', fontSize: 12, letterSpacing: 1.5, fontWeight: '700', marginBottom: 8 }, heading: { color: '#292624', fontSize: 34, lineHeight: 39, maxWidth: 330 }, sun: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#F5D98D', alignItems: 'center', justifyContent: 'center' }, sunText: { color: '#9E692F', fontSize: 30 }, heroStrip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#2D6460', padding: 18, borderRadius: 18, gap: 14 }, heroIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#3F7B74', alignItems: 'center', justifyContent: 'center' }, heroCopy: { flex: 1 }, heroTitle: { color: '#FFF9F3', fontSize: 18, fontWeight: '700', marginBottom: 3 }, heroSubtitle: { color: '#D5E6DF', fontSize: 13, lineHeight: 19 }, sectionTitle: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }, sectionHeading: { color: '#292624', fontSize: 25, lineHeight: 30 }, saved: { color: '#E96D4C', fontSize: 12 }, grid: { flexDirection: 'row', gap: 10 }, metricCard: { flex: 1, backgroundColor: '#FFFDF9', borderRadius: 16, padding: 14, minHeight: 155, borderWidth: 1, borderColor: '#E8DED5' }, metricTop: { flexDirection: 'row', alignItems: 'center', gap: 7 }, metricLabel: { color: '#625B55', fontSize: 13, fontWeight: '600' }, metricValue: { color: '#292624', fontSize: 30, fontWeight: '700', marginTop: 16 }, metricHint: { fontSize: 12, marginTop: -3 }, stepper: { flexDirection: 'row', gap: 7, marginTop: 12 }, stepButton: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F2E9E1', alignItems: 'center', justifyContent: 'center' }, stepText: { color: '#E96D4C', fontSize: 20, lineHeight: 22 }, moodPanel: { backgroundColor: '#FFFDF9', borderRadius: 16, padding: 18, borderWidth: 1, borderColor: '#E8DED5', gap: 14 }, cardTitle: { color: '#292624', fontSize: 16, fontWeight: '700' }, moodRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 }, moodDot: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F2E9E1', alignItems: 'center', justifyContent: 'center' }, moodSelected: { backgroundColor: '#E96D4C' }, moodNumber: { color: '#8A7D73', fontWeight: '700' }, moodNumberSelected: { color: '#FFF9F3' }, moodScale: { flexDirection: 'row', justifyContent: 'space-between' }, noteLabel: { marginBottom: -10 }, noteInput: { minHeight: 82, borderRadius: 14, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#E8DED5', padding: 15, color: '#292624', fontSize: 15, textAlignVertical: 'top' }, tipsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, spark: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F5D98D', alignItems: 'center', justifyContent: 'center' }, sparkText: { color: '#9E692F', fontSize: 22 }, tipsList: { backgroundColor: '#E7F0E9', borderRadius: 16, padding: 16, gap: 14 }, tipRow: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' }, tipIndex: { color: '#2D6460', fontSize: 12, fontWeight: '700', paddingTop: 2 }, tipText: { color: '#294B47', fontSize: 14, lineHeight: 20, flex: 1 }, primaryButton: { minHeight: 52, borderRadius: 14, backgroundColor: '#E96D4C', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 9 }, primaryText: { color: '#FFF9F3', fontSize: 15, fontWeight: '700' }, pressed: { opacity: 0.8 }, disclaimer: { color: '#9B938C', textAlign: 'center', fontSize: 11, marginTop: -7 },
+  accountButton: { minHeight: 42, paddingHorizontal: 11, borderRadius: 21, backgroundColor: '#E7F0E9', flexDirection: 'row', alignItems: 'center', gap: 6 }, accountText: { color: '#2D6460', fontSize: 12, fontWeight: '700' },
 });
