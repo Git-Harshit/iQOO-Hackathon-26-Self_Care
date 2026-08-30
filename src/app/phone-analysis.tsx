@@ -1,12 +1,36 @@
+import * as ImagePicker from 'expo-image-picker';
 import { Accelerometer } from 'expo-sensors';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { HealthEntry } from '@/lib/ai';
+import { getStored, setStored } from '@/lib/storage';
 
 const sleepTargetMinutes = 8 * 60;
+const today = new Date().toISOString().slice(0, 10);
+
+function normalizeEntry(value: Partial<HealthEntry> | null | undefined): HealthEntry {
+  const safe = value ?? {};
+  return {
+    date: safe.date ?? today,
+    sleep: Number(safe.sleep ?? 7) || 0,
+    water: Number(safe.water ?? 6) || 0,
+    movement: Number(safe.movement ?? 20) || 0,
+    screenTime: Number(safe.screenTime ?? 120) || 0,
+    recovery: Number(safe.recovery ?? 3) || 3,
+    mood: Number(safe.mood ?? 3) || 3,
+    stress: Number(safe.stress ?? 3) || 3,
+    focus: Number(safe.focus ?? 3) || 3,
+    social: Number(safe.social ?? 3) || 3,
+    note: safe.note ?? '',
+    motionScore: safe.motionScore != null ? Number(safe.motionScore) : undefined,
+    gadgetFreeSleep: safe.gadgetFreeSleep != null ? Number(safe.gadgetFreeSleep) : undefined,
+    hidden: Boolean(safe.hidden),
+  };
+}
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
@@ -23,11 +47,48 @@ export default function PhoneAnalysisScreen() {
   const [movementFeed, setMovementFeed] = useState<number[]>(Array.from({ length: 18 }, () => 0));
   const [motionStrength, setMotionStrength] = useState(0);
   const [lastMotionLabel, setLastMotionLabel] = useState('Waiting for movement');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [analysisText, setAnalysisText] = useState('Take a photo to estimate activity, posture, and recovery cues.');
+  const [apiStatus, setApiStatus] = useState<'unknown' | 'ready' | 'missing'>('unknown');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   const motionAverage = movementFeed.reduce((total, item) => total + item, 0) / Math.max(movementFeed.length, 1);
   const gadgetFreeSleepMinutes = clamp(sleepTargetMinutes - usageMinutes, 0, sleepTargetMinutes);
   const usageRatio = clamp(usageMinutes / sleepTargetMinutes, 0, 1.5);
   const motionPercent = clamp((motionAverage * Math.max(usageMinutes, 1) / 60) * 4.2, 0, 100);
+  const motionScore = Math.round(motionPercent);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const persistMetrics = async () => {
+      const storedToday = normalizeEntry(await getStored<HealthEntry>('today'));
+      const existing = storedToday.date === today ? storedToday : { ...storedToday, date: today };
+      const next = {
+        ...existing,
+        screenTime: usageMinutes,
+        motionScore,
+        gadgetFreeSleep: gadgetFreeSleepMinutes,
+      } as HealthEntry;
+
+      await setStored('today', next);
+
+      const history = await getStored<HealthEntry[]>('history');
+      const records = Array.isArray(history) ? history.map((entry) => normalizeEntry(entry)) : [];
+      const deduped = [next, ...records.filter((item) => item.date !== today)].slice(0, 90);
+      await setStored('history', deduped);
+    };
+
+    persistMetrics().catch(() => {
+      if (!cancelled) {
+        // Persisting is best-effort; live analysis still works without storage.
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [usageMinutes, motionScore, gadgetFreeSleepMinutes]);
 
   useEffect(() => {
     let mounted = true;
@@ -69,6 +130,95 @@ export default function PhoneAnalysisScreen() {
       subscription?.remove();
     };
   }, []);
+
+  async function handleCapturePhoto() {
+    const cameraPermission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!cameraPermission.granted) {
+      Alert.alert('Camera access needed', 'Allow camera access to analyze a quick photo for movement and recovery cues.');
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.7,
+      base64: true,
+    });
+
+    if (result.canceled || !result.assets?.[0]?.uri) {
+      return;
+    }
+
+    const asset = result.assets[0];
+    const uri = asset.uri;
+    const base64 = asset.base64;
+    setPhotoUri(uri);
+    setIsAnalyzing(true);
+
+    const openRouterKey = process.env.EXPO_PUBLIC_OPENROUTER_API_KEY;
+    setApiStatus(openRouterKey ? 'ready' : 'missing');
+
+    if (openRouterKey && base64) {
+      try {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${openRouterKey}`,
+            'HTTP-Referer': 'https://localhost',
+            'X-Title': 'Self-Care Phone Analysis',
+          },
+          body: JSON.stringify({
+            model: 'minimax/minimax-01',
+            messages: [{
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: 'Analyze this photo for daytime activity, movement intensity, restfulness, and general health rhythm. Provide a brief 2-3 sentence wellness summary and avoid medical claims.',
+                },
+                {
+                  type: 'image_url',
+                  image_url: {
+                    url: `data:image/jpeg;base64,${base64}`,
+                  },
+                },
+              ],
+            }],
+            max_tokens: 180,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error('OpenRouter request failed');
+        }
+
+        const data = await response.json();
+        const modelSummary = data?.choices?.[0]?.message?.content && Array.isArray(data.choices[0].message.content)
+          ? data.choices[0].message.content.map((part: { text?: string }) => part.text ?? '').join(' ')
+          : typeof data?.choices?.[0]?.message?.content === 'string'
+            ? data.choices[0].message.content
+            : 'Photo analysis completed.';
+
+        setAnalysisText(modelSummary as string);
+      } catch {
+        setAnalysisText('OpenRouter analysis failed. The app can still use the local movement heuristic while the API key or model endpoint is unavailable.');
+      } finally {
+        setIsAnalyzing(false);
+      }
+      return;
+    }
+
+    const heuristic = motionPercent > 65
+      ? 'This frame suggests strong movement or outdoor activity and a likely energetic daytime rhythm.'
+      : motionPercent > 35
+        ? 'This frame suggests moderate activity with some movement and a balanced recovery profile.'
+        : 'This frame suggests a low-movement or low-energy moment, which may align with a quiet, rest-heavy period.';
+
+    setAnalysisText(`Camera check: ${heuristic} Add EXPO_PUBLIC_OPENROUTER_API_KEY to enable a real minimax/minimax-01 vision analysis.`);
+    setIsAnalyzing(false);
+  }
 
   return (
     <ThemedView style={styles.page}>
@@ -153,6 +303,15 @@ export default function PhoneAnalysisScreen() {
               <ThemedText style={styles.summaryValue}>{Math.round(motionPercent)}%</ThemedText>
             </View>
           </View>
+
+          <View style={styles.card}>
+            <ThemedText style={styles.cardTitle}>Camera-based activity review</ThemedText>
+            <Pressable onPress={handleCapturePhoto} style={styles.cameraButton} accessibilityLabel="Capture a photo for health analysis">
+              {isAnalyzing ? <ActivityIndicator color="#FFF9F3" /> : <ThemedText style={styles.cameraButtonText}>Capture photo</ThemedText>}
+            </Pressable>
+            {photoUri ? <Image source={{ uri: photoUri }} style={styles.photoPreview} resizeMode="cover" /> : null}
+            <ThemedText themeColor="textSecondary" style={styles.cardText}>{analysisText}</ThemedText>
+          </View>
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -162,6 +321,12 @@ export default function PhoneAnalysisScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F7F2EC' },
   content: { padding: 20, paddingBottom: 110, gap: 16, maxWidth: 760, width: '100%', alignSelf: 'center' },
+  apiStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4 },
+  apiDot: { width: 10, height: 10, borderRadius: 999 },
+  apiDotReady: { backgroundColor: '#2D6460' },
+  apiDotMissing: { backgroundColor: '#E96D4C' },
+  apiDotUnknown: { backgroundColor: '#B3A9A2' },
+  apiStatusText: { fontSize: 12, fontWeight: '600' },
   eyebrow: { color: '#E96D4C', fontSize: 12, letterSpacing: 1.5, fontWeight: '700', marginTop: 8 },
   heading: { color: '#292624', fontSize: 34, lineHeight: 39, marginTop: 6 },
   intro: { fontSize: 15, lineHeight: 22, marginTop: 8 },
@@ -181,4 +346,7 @@ const styles = StyleSheet.create({
   feedBar: { flex: 1, minWidth: 6, borderRadius: 999, backgroundColor: '#E96D4C', maxHeight: '100%' },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E8DED5' },
   summaryValue: { color: '#292624', fontSize: 14, fontWeight: '700' },
+  cameraButton: { backgroundColor: '#2D6460', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  cameraButtonText: { color: '#FFF9F3', fontSize: 14, fontWeight: '700' },
+  photoPreview: { width: '100%', height: 180, borderRadius: 14, marginTop: 12, backgroundColor: '#F2E9E1' },
 });

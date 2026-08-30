@@ -39,6 +39,8 @@ function normalizeEntry(value: Partial<HealthEntry> | null | undefined): HealthE
     focus: Number(safe.focus ?? initialEntry.focus) || 1,
     social: Number(safe.social ?? initialEntry.social) || 1,
     note: safe.note ?? '',
+    motionScore: safe.motionScore != null ? Number(safe.motionScore) : undefined,
+    gadgetFreeSleep: safe.gadgetFreeSleep != null ? Number(safe.gadgetFreeSleep) : undefined,
   };
 }
 
@@ -100,7 +102,7 @@ export default function HomeScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
             <View style={styles.headerTitleWrap}>
-              <ThemedText style={styles.eyebrow}>SATURDAY, AUGUST 29</ThemedText>
+              <ThemedText style={styles.eyebrow}>{today}</ThemedText>
               <ThemedText type="title" style={styles.heading}>A softer day starts here.</ThemedText>
             </View>
             <Pressable accessibilityLabel={signedIn ? 'Signed in with Google' : 'Sign in with Google'} onPress={() => auth.configured ? auth.signIn() : setMessage('Add EXPO_PUBLIC_GOOGLE_CLIENT_ID to enable Google sign-in')} style={styles.accountButton}>

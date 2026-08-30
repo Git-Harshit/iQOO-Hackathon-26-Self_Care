@@ -10,6 +10,8 @@ export type HealthEntry = {
   focus: number;
   social: number;
   note: string;
+  motionScore?: number;
+  gadgetFreeSleep?: number;
   hidden?: boolean;
 };
 

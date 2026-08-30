@@ -25,6 +25,8 @@ function normalizeEntry(value: Partial<HealthEntry> | null | undefined): HealthE
     focus: Number(safe.focus ?? 3) || 3,
     social: Number(safe.social ?? 3) || 3,
     note: safe.note ?? '',
+    motionScore: safe.motionScore != null ? Number(safe.motionScore) : undefined,
+    gadgetFreeSleep: safe.gadgetFreeSleep != null ? Number(safe.gadgetFreeSleep) : undefined,
     hidden: Boolean(safe.hidden),
   };
 }
@@ -95,7 +97,8 @@ export default function HistoryScreen() {
 
 function HistoryCard({ entry, hidden, onToggle }: { entry: HealthEntry; hidden: boolean; onToggle: () => void }) {
   const date = new Date(`${entry.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-  return <View style={styles.card}><View style={styles.cardHeader}><ThemedText style={styles.date}>{date}</ThemedText><View style={styles.cardActions}><View style={styles.mood}><ThemedText style={styles.moodDot}>{entry.mood}</ThemedText><ThemedText themeColor="textSecondary">{moodLabels[entry.mood - 1]}</ThemedText></View><Pressable accessibilityLabel={hidden ? `Show ${date}` : `Hide ${date}`} onPress={onToggle} style={styles.eyeButton}><SymbolView name={hidden ? 'eye' : 'eye.slash'} tintColor="#2D6460" size={17} /></Pressable></View></View><View style={styles.metrics}><Metric label="Sleep" value={`${entry.sleep}h`} /><Metric label="Water" value={`${entry.water} glasses`} /><Metric label="Move" value={`${entry.movement} min`} /></View>{entry.note ? <ThemedText themeColor="textSecondary" style={styles.note}>{entry.note}</ThemedText> : null}</View>;
+  const hasDerivedMetrics = entry.motionScore != null || entry.gadgetFreeSleep != null;
+  return <View style={styles.card}><View style={styles.cardHeader}><ThemedText style={styles.date}>{date}</ThemedText><View style={styles.cardActions}><View style={styles.mood}><ThemedText style={styles.moodDot}>{entry.mood}</ThemedText><ThemedText themeColor="textSecondary">{moodLabels[entry.mood - 1]}</ThemedText></View><Pressable accessibilityLabel={hidden ? `Show ${date}` : `Hide ${date}`} onPress={onToggle} style={styles.eyeButton}><SymbolView name={hidden ? 'eye' : 'eye.slash'} tintColor="#2D6460" size={17} /></Pressable></View></View><View style={styles.metrics}><Metric label="Sleep" value={`${entry.sleep}h`} /><Metric label="Water" value={`${entry.water} glasses`} /><Metric label="Move" value={`${entry.movement} min`} /></View>{hasDerivedMetrics ? <View style={styles.metrics}><Metric label="Screen" value={`${entry.screenTime} min`} /><Metric label="Motion" value={entry.motionScore != null ? `${entry.motionScore}%` : '—'} /><Metric label="Gadget-free" value={entry.gadgetFreeSleep != null ? `${entry.gadgetFreeSleep} min` : '—'} /></View> : null}{entry.note ? <ThemedText themeColor="textSecondary" style={styles.note}>{entry.note}</ThemedText> : null}</View>;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
